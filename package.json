@@ -13,9 +13,10 @@
     "install:all": "npm run install:app && npm run install:backend",
     "build": "npm run build --prefix app",
     "test": "npm run test --prefix app && npm run test --prefix backend",
-    "lint": "npm run lint --prefix app && npm run lint --prefix backend",
+    "lint": "node --check api/index.js && npm run lint --prefix app && npm run lint --prefix backend",
     "backend": "npm start --prefix backend",
     "migrate:profiles": "npm run migrate:profiles --prefix backend",
+    "migrate:news-images": "npm run migrate:news-images --prefix backend",
     "assign:staff": "npm run assign:staff --prefix backend --",
     "check": "npm run lint && npm run test && npm run build"
   },

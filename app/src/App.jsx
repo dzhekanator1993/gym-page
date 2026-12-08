@@ -633,12 +633,59 @@ function NewsManager({ news, onChange, onClose, planRequests, onPlanRequest }) {
       setSaving(false)
     }
   }
-  const upload = (event) => {
+  const upload = async (event) => {
     const file = event.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => setDraft((current) => ({ ...current, image: String(reader.result) }))
-    reader.readAsDataURL(file)
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Завантажуйте фото у форматі JPEG, PNG або WebP.')
+      return
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setError('Вихідний файл має бути меншим за 20 МБ.')
+      return
+    }
+
+    setError('')
+    const objectUrl = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      await new Promise((resolve, reject) => {
+        image.onload = resolve
+        image.onerror = () => reject(new Error('Не вдалося прочитати зображення.'))
+        image.src = objectUrl
+      })
+
+      const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Браузер не підтримує обробку зображень.')
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+      const compressed = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error('Не вдалося стиснути зображення.'))),
+          'image/webp',
+          0.82,
+        )
+      })
+      if (compressed.size > 3 * 1024 * 1024) {
+        throw new Error('Стиснене зображення має бути меншим за 3 МБ.')
+      }
+
+      const reader = new FileReader()
+      const imageData = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(new Error('Не вдалося підготувати зображення.'))
+        reader.readAsDataURL(compressed)
+      })
+      setDraft((current) => ({ ...current, image: imageData }))
+    } catch (uploadError) {
+      setError(uploadError.message)
+    } finally {
+      URL.revokeObjectURL(objectUrl)
+    }
   }
   return (
     <div className="modal-backdrop">
@@ -651,7 +698,7 @@ function NewsManager({ news, onChange, onClose, planRequests, onPlanRequest }) {
           </div>
           <label>Заголовок<input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })}/></label>
           <label>Текст<textarea value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })}/></label>
-          <label>Фото або афіша<input type="file" accept="image/*" onChange={upload}/></label>
+          <label>Фото або афіша<input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload}/></label>
           {draft.image && <img className="news-preview" src={draft.image} alt="Попередній перегляд"/>}
           {error && <p className="form-error">{error}</p>}
           <button className="primary-button" type="submit" disabled={saving}>{saving ? 'Публікація...' : 'Опублікувати новину'}</button>

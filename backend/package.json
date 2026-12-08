@@ -3,23 +3,27 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
-    "lint": "for file in server.js routes/*.js middleware/*.js models/*.js scripts/*.js utils/*.js test/*.js; do node --check \"$file\" || exit 1; done",
+    "lint": "for file in server.js app.js routes/*.js middleware/*.js models/*.js scripts/*.js utils/*.js test/*.js; do node --check \"$file\" || exit 1; done",
     "test": "node --test",
     "start": "node server.js",
     "migrate:profiles": "node scripts/migrateStudentProfiles.js",
-    "assign:staff": "node scripts/assignStaffRole.js",
-    "postinstall": "npm rebuild bcrypt --build-from-source"
+    "migrate:news-images": "node scripts/migrateNewsImages.js",
+    "assign:staff": "node scripts/assignStaffRole.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.14.0"
+  },
+  "overrides": {
+    "@vercel/cli-config": "0.3.6"
   }
 }
