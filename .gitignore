@@ -19,6 +19,9 @@
 .env.test.local
 .env.production.local
 .env
+.env.*
+!.env.example
+!**/.env.example
 
 # Backend environment
 backend/.env
@@ -29,6 +32,16 @@ backend/.env.local
 /app/dist
 /app/.env
 /app/.env.local
+/app/.env.production
+
+# Backend dependencies and environment
+/backend/node_modules
+/backend/.env
+/backend/.env.local
+
+# Local secrets
+/Secrets
+/Secrets/*
 
 npm-debug.log*
 yarn-debug.log*

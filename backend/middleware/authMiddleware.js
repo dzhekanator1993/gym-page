@@ -1,27 +1,57 @@
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
+const User = require("../models/User");
 
-const authMiddleware = (req, res, next) => {
-  const token = req.headers.authorization?.split(" ")[1];
+const getRole = (role) => role === "user" ? "student" : role;
 
-  if (!token) {
-    return res.status(401).json({ message: "Немає токена, авторизація заборонена" });
+const authMiddleware = async (req, res, next) => {
+  const authorization = req.headers.authorization || "";
+  const match = authorization.match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
+    return res.status(401).json({ message: "Потрібна авторизація" });
   }
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "secretkey");
-    req.user = decoded;
-    next();
+    decoded = jwt.verify(match[1], process.env.JWT_SECRET, { algorithms: ["HS256"] });
   } catch (error) {
-    res.status(401).json({ message: "Недійсний токен" });
+    return res.status(401).json({ message: "Недійсний або прострочений токен" });
   }
+
+  const userId = decoded.sub || decoded.userId || decoded.id;
+  if (!mongoose.isValidObjectId(userId)) {
+    return res.status(401).json({ message: "Недійсний токен" });
+  }
+
+  const user = await User.findById(userId).select("_id username email role approvalStatus");
+  if (!user || !["student", "trainer", "admin", "user"].includes(user.role)) {
+    return res.status(401).json({ message: "Обліковий запис недоступний" });
+  }
+  if (user.approvalStatus !== "approved") {
+    return res.status(403).json({ message: "Обліковий запис очікує підтвердження адміністратора" });
+  }
+
+  req.user = {
+    id: user._id.toString(),
+    username: user.username,
+    email: user.email,
+    role: getRole(user.role),
+  };
+  return next();
 };
 
-// Admin-only middleware
-const adminOnly = (req, res, next) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ message: "Доступ заборонено. Потрібні права адміністратора" });
-  }
-  next();
+const optionalAuth = (req, res, next) => {
+  if (!req.headers.authorization) return next();
+  return authMiddleware(req, res, next);
 };
 
-module.exports = { authMiddleware, adminOnly };
+const requireRoles = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    return res.status(403).json({ message: "Недостатньо прав для цієї дії" });
+  }
+  return next();
+};
+
+const adminOnly = requireRoles("admin");
+
+module.exports = { authMiddleware, optionalAuth, requireRoles, adminOnly };

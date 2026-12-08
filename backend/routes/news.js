@@ -1,8 +1,32 @@
 const express = require("express");
 const News = require("../models/News");
-const { authMiddleware, adminOnly } = require("../middleware/authMiddleware");
+const { authMiddleware, optionalAuth, adminOnly } = require("../middleware/authMiddleware");
+const { deleteNewsImage, uploadNewsImage } = require("../utils/newsImages");
 
 const router = express.Router();
+
+function readPublishedAt(body) {
+  if (!Object.prototype.hasOwnProperty.call(body, 'publishedAt')) {
+    return { provided: false, value: undefined, valid: true };
+  }
+  if (body.publishedAt === null || body.publishedAt === '') {
+    return { provided: true, value: undefined, valid: true };
+  }
+  const value = new Date(body.publishedAt);
+  return { provided: true, value, valid: !Number.isNaN(value.getTime()) };
+}
+
+async function removeNewsImage(imageUrl) {
+  try {
+    await deleteNewsImage(imageUrl);
+  } catch (error) {
+    console.error('Failed to clean up news image', {
+      code: error.code || 'BLOB_DELETE_FAILED',
+      causeCode: error.cause && error.cause.code,
+      causeName: error.cause && error.cause.name,
+    });
+  }
+}
 
 // Отримати всі опубліковані новини (публічний доступ)
 router.get('/', async (req, res) => {
@@ -13,7 +37,7 @@ router.get('/', async (req, res) => {
     if (category) filter.category = category;
 
     const newsList = await News.find(filter)
-      .populate('author', 'username email')
+      .populate('author', 'username')
       .sort({ publishedAt: -1, createdAt: -1 })
       .limit(parseInt(limit))
       .skip((parseInt(page) - 1) * parseInt(limit));
@@ -36,10 +60,10 @@ router.get('/', async (req, res) => {
 });
 
 // Отримати одну новину за ID (публічний доступ)
-router.get('/:id', async (req, res) => {
+router.get('/:id', optionalAuth, async (req, res) => {
   try {
     const news = await News.findById(req.params.id)
-      .populate('author', 'username email');
+      .populate('author', 'username');
 
     if (!news) {
       return res.status(404).json({ success: false, message: 'Новина не знайдена' });
@@ -60,28 +84,51 @@ router.get('/:id', async (req, res) => {
 router.post('/', authMiddleware, adminOnly, async (req, res) => {
   try {
     const { title, content, imageUrl, category, tags, isPublished } = req.body;
+    const publication = readPublishedAt(req.body);
+    if (!publication.valid) {
+      return res.status(400).json({ success: false, message: 'Некоректна дата публікації' });
+    }
+    const storedImageUrl = await uploadNewsImage(imageUrl);
 
     const newsData = {
       title,
       content,
       author: req.user.id,
-      imageUrl,
+      imageUrl: storedImageUrl,
       category,
       tags,
       isPublished
     };
 
-    // Встановити publishedAt якщо публікується
     if (isPublished) {
-      newsData.publishedAt = new Date();
+      newsData.publishedAt = publication.value || new Date();
+    } else if (publication.provided) {
+      newsData.publishedAt = publication.value;
     }
 
     const newNews = new News(newsData);
-    await newNews.save();
+    try {
+      await newNews.save();
+    } catch (error) {
+      if (storedImageUrl !== imageUrl) await removeNewsImage(storedImageUrl);
+      throw error;
+    }
 
     res.status(201).json({ success: true, data: newNews });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Помилка при додаванні новини', error: error.message });
+    const statusCode = error.statusCode || 500;
+    if (statusCode >= 500) {
+      console.error('Failed to create news', {
+        code: error.code || 'NEWS_CREATE_FAILED',
+        causeCode: error.cause && error.cause.code,
+        causeName: error.cause && error.cause.name,
+        name: error.name,
+      });
+    }
+    res.status(statusCode).json({
+      success: false,
+      message: error.statusCode ? error.message : 'Помилка при додаванні новини',
+    });
   }
 });
 
@@ -95,27 +142,54 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     }
 
     const { title, content, imageUrl, category, tags, isPublished } = req.body;
+    const publication = readPublishedAt(req.body);
+    if (!publication.valid) {
+      return res.status(400).json({ success: false, message: 'Некоректна дата публікації' });
+    }
+    const previousImageUrl = news.imageUrl;
+    let storedImageUrl;
 
     // Оновити поля
     if (title !== undefined) news.title = title;
     if (content !== undefined) news.content = content;
-    if (imageUrl !== undefined) news.imageUrl = imageUrl;
+    if (imageUrl !== undefined) {
+      storedImageUrl = await uploadNewsImage(imageUrl);
+      news.imageUrl = storedImageUrl;
+    }
     if (category !== undefined) news.category = category;
     if (tags !== undefined) news.tags = tags;
+    if (publication.provided) news.publishedAt = publication.value;
 
-    // Встановити publishedAt якщо публікується вперше
     if (isPublished !== undefined) {
-      if (isPublished && !news.isPublished) {
+      if (isPublished && !news.isPublished && !publication.value) {
         news.publishedAt = new Date();
       }
       news.isPublished = isPublished;
     }
 
-    await news.save();
+    try {
+      await news.save();
+    } catch (error) {
+      if (storedImageUrl && storedImageUrl !== previousImageUrl) await removeNewsImage(storedImageUrl);
+      throw error;
+    }
+    if (previousImageUrl !== news.imageUrl) await removeNewsImage(previousImageUrl);
 
     res.json({ success: true, data: news });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Помилка при оновленні новини', error: error.message });
+    const statusCode = error.statusCode || 500;
+    if (statusCode >= 500) {
+      console.error('Failed to update news', {
+        code: error.code || 'NEWS_UPDATE_FAILED',
+        causeCode: error.cause && error.cause.code,
+        causeName: error.cause && error.cause.name,
+        name: error.name,
+      });
+    }
+    res.status(statusCode).json({
+      success: false,
+      message: error.statusCode ? error.message : 'Помилка при оновленні новини',
+    });
   }
 });
 
@@ -128,6 +202,7 @@ router.delete("/:id", authMiddleware, adminOnly, async (req, res) => {
       return res.status(404).json({ success: false, message: "Новина не знайдена" });
     }
 
+    await removeNewsImage(newsItem.imageUrl);
     res.json({ success: true, message: "Новина успішно видалена" });
   } catch (error) {
     res.status(500).json({ success: false, message: "Помилка видалення новини", error: error.message });

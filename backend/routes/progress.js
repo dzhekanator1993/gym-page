@@ -3,12 +3,14 @@ const Progress = require("../models/Progress");
 const Course = require("../models/Course");
 const Lesson = require("../models/Lesson");
 const User = require("../models/User");
-const { authMiddleware, adminOnly } = require("../middleware/authMiddleware");
+const StudentProfile = require("../models/StudentProfile");
+const { authMiddleware, requireRoles } = require("../middleware/authMiddleware");
+const { requireStudentAccess } = require("../middleware/studentAccess");
 
 const router = express.Router();
+router.use(authMiddleware);
 
-// Отримати прогрес студента по курсу
-router.get('/:courseId', authMiddleware, async (req, res) => {
+router.get('/:courseId', requireRoles('student'), async (req, res) => {
   try {
     let progress = await Progress.findOne({
       userId: req.user.id,
@@ -31,14 +33,20 @@ router.get('/:courseId', authMiddleware, async (req, res) => {
 });
 
 // Відмітити урок як завершений
-router.post('/:courseId/complete', authMiddleware, async (req, res) => {
+router.post('/:courseId/complete', requireRoles('student'), async (req, res) => {
   try {
     const { lessonId } = req.body;
 
     // Перевірка чи існує урок
-    const lesson = await Lesson.findById(lessonId);
+    const [lesson, course] = await Promise.all([
+      Lesson.findById(lessonId),
+      Course.findById(req.params.courseId),
+    ]);
     if (!lesson) {
       return res.status(404).json({ success: false, message: 'Урок не знайдено' });
+    }
+    if (!course || lesson.courseId.toString() !== course._id.toString() || !course.isPublished) {
+      return res.status(403).json({ success: false, message: 'Немає доступу до цього уроку' });
     }
 
     // Знайти або створити прогрес
@@ -62,7 +70,6 @@ router.post('/:courseId/complete', authMiddleware, async (req, res) => {
     progress.lastAccessedLesson = lessonId;
 
     // Порахувати прогрес
-    const course = await Course.findById(req.params.courseId);
     const totalLessons = await Lesson.countDocuments({ courseId: req.params.courseId });
     progress.progress = totalLessons > 0 ? Math.round((progress.completedLessons.length / totalLessons) * 100) : 0;
 
@@ -79,12 +86,14 @@ router.post('/:courseId/complete', authMiddleware, async (req, res) => {
   }
 });
 
-// Отримати всіх студентів (admin only)
-router.get('/admin/students', authMiddleware, adminOnly, async (req, res) => {
+router.get('/admin/students', requireRoles('admin', 'trainer'), async (req, res) => {
   try {
-    const students = await User.find({ role: 'student' })
-      .select('-password')
+    const filter = {};
+    if (req.user.role === 'trainer') filter.trainerId = req.user.id;
+    const profiles = await StudentProfile.find(filter)
+      .populate('user', 'username email role createdAt')
       .sort({ createdAt: -1 });
+    const students = profiles.filter((profile) => profile.user && ['student', 'user'].includes(profile.user.role));
 
     res.json({ success: true, data: students });
   } catch (error) {
@@ -92,14 +101,16 @@ router.get('/admin/students', authMiddleware, adminOnly, async (req, res) => {
   }
 });
 
-// Отримати прогрес конкретного студента (admin only)
-router.get('/admin/student/:userId', authMiddleware, adminOnly, async (req, res) => {
+router.get('/admin/student/:userId', requireRoles('admin', 'trainer'), async (req, res) => {
   try {
+    const accessible = await requireStudentAccess(req, res, req.params.userId);
+    if (!accessible) return;
     const student = await User.findById(req.params.userId).select('-password');
 
     if (!student) {
       return res.status(404).json({ success: false, message: 'Студента не знайдено' });
     }
+    const profile = await StudentProfile.findOne({ user: student._id }).populate('trainerId', 'username');
 
     const progresses = await Progress.find({ userId: req.params.userId })
       .populate('courseId', 'title imageUrl category')
@@ -121,7 +132,7 @@ router.get('/admin/student/:userId', authMiddleware, adminOnly, async (req, res)
     res.json({
       success: true,
       data: {
-        student,
+        student: { ...student.toObject(), profile },
         courses: progressesWithDetails
       }
     });
