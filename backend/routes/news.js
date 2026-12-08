@@ -5,6 +5,17 @@ const { deleteNewsImage, uploadNewsImage } = require("../utils/newsImages");
 
 const router = express.Router();
 
+function readPublishedAt(body) {
+  if (!Object.prototype.hasOwnProperty.call(body, 'publishedAt')) {
+    return { provided: false, value: undefined, valid: true };
+  }
+  if (body.publishedAt === null || body.publishedAt === '') {
+    return { provided: true, value: undefined, valid: true };
+  }
+  const value = new Date(body.publishedAt);
+  return { provided: true, value, valid: !Number.isNaN(value.getTime()) };
+}
+
 async function removeNewsImage(imageUrl) {
   try {
     await deleteNewsImage(imageUrl);
@@ -73,6 +84,10 @@ router.get('/:id', optionalAuth, async (req, res) => {
 router.post('/', authMiddleware, adminOnly, async (req, res) => {
   try {
     const { title, content, imageUrl, category, tags, isPublished } = req.body;
+    const publication = readPublishedAt(req.body);
+    if (!publication.valid) {
+      return res.status(400).json({ success: false, message: 'Некоректна дата публікації' });
+    }
     const storedImageUrl = await uploadNewsImage(imageUrl);
 
     const newsData = {
@@ -85,9 +100,10 @@ router.post('/', authMiddleware, adminOnly, async (req, res) => {
       isPublished
     };
 
-    // Встановити publishedAt якщо публікується
     if (isPublished) {
-      newsData.publishedAt = new Date();
+      newsData.publishedAt = publication.value || new Date();
+    } else if (publication.provided) {
+      newsData.publishedAt = publication.value;
     }
 
     const newNews = new News(newsData);
@@ -126,6 +142,10 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     }
 
     const { title, content, imageUrl, category, tags, isPublished } = req.body;
+    const publication = readPublishedAt(req.body);
+    if (!publication.valid) {
+      return res.status(400).json({ success: false, message: 'Некоректна дата публікації' });
+    }
     const previousImageUrl = news.imageUrl;
     let storedImageUrl;
 
@@ -138,10 +158,10 @@ router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
     }
     if (category !== undefined) news.category = category;
     if (tags !== undefined) news.tags = tags;
+    if (publication.provided) news.publishedAt = publication.value;
 
-    // Встановити publishedAt якщо публікується вперше
     if (isPublished !== undefined) {
-      if (isPublished && !news.isPublished) {
+      if (isPublished && !news.isPublished && !publication.value) {
         news.publishedAt = new Date();
       }
       news.isPublished = isPublished;

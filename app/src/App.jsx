@@ -19,6 +19,21 @@ async function apiRequest(path, options = {}) {
   return data
 }
 
+function mapNewsItem(item) {
+  const publishedAt = item.publishedAt || ''
+  return {
+    id: item._id || item.id,
+    type: item.tags?.[0] || 'Новини',
+    date: publishedAt
+      ? new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' }).format(new Date(publishedAt))
+      : '',
+    publishedAt,
+    title: item.title,
+    text: item.content ?? item.text ?? '',
+    image: item.imageUrl ?? item.image ?? '',
+  }
+}
+
 const Icon = ({ name, size = 20 }) => {
   const paths = {
     grid: <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,
@@ -31,6 +46,7 @@ const Icon = ({ name, size = 20 }) => {
     check: <path d="m5 12 4 4L19 6"/>,
     clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
     news: <><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h8"/></>,
+    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
@@ -53,7 +69,7 @@ function loadLegacyNutrition(userId) {
   }
 }
 
-function PublicPage({ news, newsError, session, onLogin, onCabinet, onTheme }) {
+function PublicPage({ news, newsError, session, onLogin, onCabinet, onTheme, onNewsOpen }) {
   const [menuOpen, setMenuOpen] = useState(false)
   return (
     <div className="public-page">
@@ -124,13 +140,13 @@ function PublicPage({ news, newsError, session, onLogin, onCabinet, onTheme }) {
               ? <p className="public-news-status" role="status">{newsError}</p>
               : news.length === 0 && <p className="public-news-status">Поки що новин немає.</p>}
             <div className="public-news-grid">{news.map((item) => (
-              <article className="public-news-card" key={item.id}>
+              <button className="public-news-card" type="button" key={item.id} onClick={() => onNewsOpen(item)} aria-label={`Відкрити новину: ${item.title}`}>
                 <div className={item.image ? 'public-news-image has-image' : 'public-news-image'}>
                   {item.image ? <img src={item.image} alt={item.title}/> : <Icon name={item.type === 'Змагання' ? 'dumbbell' : item.type === 'Графік' ? 'clock' : 'news'} size={48}/>}
                   <span>{item.type}</span>
                 </div>
-                <div className="public-news-body"><small>{item.date}</small><h3>{item.title}</h3><p>{item.text}</p></div>
-              </article>
+                <div className="public-news-body"><small>{item.date}</small><h3>{item.title}</h3><p>{item.text}</p><span className="news-card-more">{session?.role === 'admin' ? 'Відкрити новину · адміністрування' : 'Відкрити новину'}</span></div>
+              </button>
             ))}</div>
           </div>
         </section>
@@ -174,12 +190,11 @@ function LoginModal({ mode, onClose, onLogin, onSwitch }) {
       })
       const user = data.user
       if (mode === 'admin' && user.role !== 'admin') throw new Error('Цей акаунт не має прав адміністратора')
-      if (mode === 'student' && !['student', 'trainer'].includes(user.role)) throw new Error('Для цього акаунта немає доступу до кабінету')
       localStorage.setItem('terny-token', data.token)
       onLogin({
         id: user.id,
         role: user.role,
-        name: name.trim() || user.username,
+        name: user.username,
         email: user.email,
       })
     } catch (requestError) {
@@ -195,7 +210,7 @@ function LoginModal({ mode, onClose, onLogin, onSwitch }) {
         <span className="public-kicker">{mode === 'admin' ? 'КЕРУВАННЯ КЛУБОМ' : mode === 'register' ? 'РЕЄСТРАЦІЯ' : 'ОСОБИСТИЙ ПРОСТІР'}</span>
         <h2 id="login-title">{mode === 'admin' ? 'Вхід адміністратора' : mode === 'register' ? 'Створити акаунт' : 'Вітаємо в TernyGym'}</h2>
         <form onSubmit={submit}>
-          {(mode === 'student' || mode === 'register') && <label>Імʼя<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Наприклад, Дмитро"/></label>}
+          {mode === 'register' && <label>Імʼя<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Наприклад, Дмитро"/></label>}
           <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com"/></label>
           <label>Пароль<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Введіть пароль"/></label>
           {error && <p className="form-error">{error}</p>}
@@ -205,6 +220,26 @@ function LoginModal({ mode, onClose, onLogin, onSwitch }) {
           {mode === 'register' && <button className="link-button" type="button" onClick={() => onSwitch('student')}>Вже є акаунт? Увійти</button>}
         </form>
       </section>
+    </div>
+  )
+}
+
+function NewsDetailModal({ item, canEdit, onClose, onEdit }) {
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <article className="news-detail-modal" role="dialog" aria-modal="true" aria-labelledby="news-detail-title">
+        <button className="modal-close" type="button" onClick={onClose} aria-label="Закрити"><Icon name="close"/></button>
+        {item.image && <img className="news-detail-image" src={item.image} alt={item.title}/>}
+        <div className="news-detail-content">
+          <div className="news-detail-meta"><span>{item.type}</span>{item.date && <time>{item.date}</time>}</div>
+          <h2 id="news-detail-title">{item.title}</h2>
+          <p>{item.text}</p>
+          <div className="news-detail-actions">
+            {canEdit && <button className="primary-button" type="button" onClick={() => onEdit(item)}>Редагувати новину</button>}
+            <button className="secondary-button" type="button" onClick={onClose}>Закрити</button>
+          </div>
+        </div>
+      </article>
     </div>
   )
 }
@@ -414,6 +449,8 @@ function AdminDashboard({ role, onPublic, onLogout, news, onNews, planRequests, 
   const isAdmin = role === 'admin'
   const [tab, setTab] = useState('clients')
   const [clients, setClients] = useState([])
+  const [registrations, setRegistrations] = useState([])
+  const [registrationsLoading, setRegistrationsLoading] = useState(false)
   const [trainers, setTrainers] = useState([])
   const [selectedId, setSelectedId] = useState('')
   const [details, setDetails] = useState(null)
@@ -443,8 +480,23 @@ function AdminDashboard({ role, onPublic, onLogout, news, onNews, planRequests, 
     }
   }, [])
 
+  const loadRegistrations = useCallback(async () => {
+    setRegistrationsLoading(true)
+    try {
+      const data = await apiRequest('/api/admin/registrations')
+      setRegistrations(data.data)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setRegistrationsLoading(false)
+    }
+  }, [])
+
   useEffect(() => { loadClients() }, [loadClients])
   useEffect(() => { loadDetails(selectedId) }, [loadDetails, selectedId])
+  useEffect(() => {
+    if (isAdmin) loadRegistrations()
+  }, [isAdmin, loadRegistrations])
   useEffect(() => {
     if (!isAdmin) return
     apiRequest('/api/admin/trainers')
@@ -518,6 +570,30 @@ function AdminDashboard({ role, onPublic, onLogout, news, onNews, planRequests, 
     }
   }
 
+  const approveRegistration = async (id, roleToAssign) => {
+    setSaving(true)
+    setError('')
+    try {
+      await apiRequest(`/api/admin/registrations/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role: roleToAssign }),
+      })
+      setRegistrations((current) => current.filter((registration) => registration._id !== id))
+      const data = await apiRequest('/api/admin/clients')
+      setClients(data.data)
+      if (selectedId === id && roleToAssign === 'trainer') {
+        setSelectedId(data.data[0]?._id || '')
+        if (!data.data.length) setDetails(null)
+      } else if (selectedId === id) {
+        await loadDetails(id)
+      }
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const client = details?.client
   const activePlan = details?.plans?.[0]
   const history = details?.history || []
@@ -531,6 +607,9 @@ function AdminDashboard({ role, onPublic, onLogout, news, onNews, planRequests, 
         <button className="brand dashboard-brand" type="button" onClick={onPublic}><img src="/assets/terny-logo.jpg" alt="" /><div><strong>Terny<span>Gym</span></strong><small>Кабінет адміністратора</small></div></button>
         <nav className="side-nav">
           <button type="button" className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}><Icon name="grid"/><span>Клієнти</span></button>
+          {isAdmin ? (
+            <button type="button" className={tab === 'registrations' ? 'active' : ''} onClick={() => setTab('registrations')}><Icon name="users"/><span>Реєстрації</span>{registrations.length > 0 && <b className="nav-count">{registrations.length}</b>}</button>
+          ) : null}
           {isAdmin
             ? <button type="button" className={tab === 'news' ? 'active' : ''} onClick={() => setTab('news')}><Icon name="news"/><span>Новини</span></button>
             : <button type="button" className={tab === 'requests' ? 'active' : ''} onClick={() => setTab('requests')}><Icon name="news"/><span>Запити на план</span></button>}
@@ -538,9 +617,29 @@ function AdminDashboard({ role, onPublic, onLogout, news, onNews, planRequests, 
         <div className="side-profile"><div className="avatar">{role === 'admin' ? 'A' : 'T'}</div><div><strong>{role === 'admin' ? 'Адміністратор' : 'Тренер'}</strong><button type="button" onClick={onLogout}>Вийти</button></div></div>
       </aside>
       <main className="admin-main">
-        <header className="admin-topbar"><div><small>{role === 'admin' ? 'КЕРУВАННЯ КЛУБОМ' : 'КАБІНЕТ ТРЕНЕРА'}</small><h1>{tab === 'clients' ? 'Клієнти залу' : isAdmin ? 'Новини й запити' : 'Запити на план'}</h1></div><button type="button" onClick={onPublic}>На сайт</button></header>
+        <header className="admin-topbar"><div><small>{role === 'admin' ? 'КЕРУВАННЯ КЛУБОМ' : 'КАБІНЕТ ТРЕНЕРА'}</small><h1>{tab === 'clients' ? 'Клієнти залу' : tab === 'registrations' ? 'Заявки на реєстрацію' : isAdmin ? 'Новини й запити' : 'Запити на план'}</h1></div><button type="button" onClick={onPublic}>На сайт</button></header>
         {error && <div className="admin-error">{error}</div>}
-        {tab === 'clients' ? (
+        {tab === 'registrations' && isAdmin ? (
+          <div className="admin-content registration-content">
+            <div className="registration-heading"><div><span>НОВІ КОРИСТУВАЧІ</span><h2>Очікують підтвердження</h2></div><strong>{registrations.length}</strong></div>
+            {registrationsLoading
+              ? <p className="admin-empty">Завантаження заявок...</p>
+              : registrations.length
+                ? <div className="registration-list">{registrations.map((registration) => (
+                  <article className="registration-card" key={registration._id}>
+                    <div className="registration-person">
+                      <span className="registration-avatar">{registration.username?.slice(0, 1).toUpperCase()}</span>
+                      <div><h3>{registration.username}</h3><p>{registration.email}</p><small>{registration.createdAt ? new Date(registration.createdAt).toLocaleDateString('uk-UA') : 'Дата невідома'}</small></div>
+                    </div>
+                    <div className="registration-actions">
+                      <button className="primary-button" type="button" disabled={saving} onClick={() => approveRegistration(registration._id, 'student')}>Підтвердити як студента</button>
+                      <button className="secondary-button" type="button" disabled={saving} onClick={() => approveRegistration(registration._id, 'trainer')}>Підтвердити як тренера</button>
+                    </div>
+                  </article>
+                ))}</div>
+                : <p className="admin-empty">Нових заявок немає.</p>}
+          </div>
+        ) : tab === 'clients' ? (
           <div className="admin-layout">
             <aside className="client-list">
               <div className="admin-section-title"><span>ЗАРЕЄСТРОВАНІ</span><strong>{clients.length}</strong></div>
@@ -557,7 +656,7 @@ function AdminDashboard({ role, onPublic, onLogout, news, onNews, planRequests, 
                 <section className="admin-card profile-card">
                   <div className="admin-card-head"><div><span>ПРОФІЛЬ КЛІЄНТА</span><h2>{client.username}</h2><small className={client.approvalStatus === 'pending' ? 'account-status pending' : 'account-status'}>{client.approvalStatus === 'pending' ? 'Очікує підтвердження' : 'Підтверджений акаунт'}</small></div><b>{client.tariff || 'Basic'}</b></div>
                   {isAdmin && <div className="client-actions">
-                    {client.approvalStatus === 'pending' && <button className="primary-button" type="button" disabled={saving} onClick={() => updateClient({ approvalStatus: 'approved' })}>Підтвердити реєстрацію</button>}
+                    {client.approvalStatus === 'pending' && <button className="primary-button" type="button" onClick={() => setTab('registrations')}>Обрати роль і підтвердити</button>}
                     <button className="danger-button" type="button" disabled={saving} onClick={deleteClient}>Видалити користувача</button>
                   </div>}
                   <div className="profile-fields">
@@ -597,36 +696,63 @@ function AdminDashboard({ role, onPublic, onLogout, news, onNews, planRequests, 
   )
 }
 
-function NewsManager({ news, onChange, onClose, planRequests, onPlanRequest }) {
+function NewsManager({ news, onChange, onClose, planRequests, onPlanRequest, initialItem = null }) {
   const [draft, setDraft] = useState({ type: 'Новини', date: '', title: '', text: '', image: '' })
+  const [editingId, setEditingId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (!initialItem) return
+    setEditingId(String(initialItem.id))
+    setDraft({
+      type: initialItem.type || 'Новини',
+      date: initialItem.publishedAt ? new Date(initialItem.publishedAt).toISOString().slice(0, 10) : '',
+      title: initialItem.title || '',
+      text: initialItem.text || '',
+      image: initialItem.image || '',
+    })
+    setError('')
+  }, [initialItem])
+
+  const editNews = (item) => {
+    setEditingId(String(item.id))
+    setDraft({
+      type: item.type || 'Новини',
+      date: item.publishedAt ? new Date(item.publishedAt).toISOString().slice(0, 10) : '',
+      title: item.title,
+      text: item.text,
+      image: item.image || '',
+    })
+    setError('')
+  }
+  const resetDraft = () => {
+    setEditingId('')
+    setDraft({ type: 'Новини', date: '', title: '', text: '', image: '' })
+    setError('')
+  }
   const submit = async (event) => {
     event.preventDefault()
     if (!draft.title.trim() || !draft.text.trim()) return
     setSaving(true)
     setError('')
     try {
-      const data = await apiRequest('/api/news', {
-        method: 'POST',
+      const data = await apiRequest(editingId ? `/api/news/${editingId}` : '/api/news', {
+        method: editingId ? 'PUT' : 'POST',
         body: JSON.stringify({
-          title: draft.title,
-          content: draft.text,
+          title: draft.title.trim(),
+          content: draft.text.trim(),
           imageUrl: draft.image,
           category: 'fitness',
           tags: [draft.type],
           isPublished: true,
+          publishedAt: draft.date ? `${draft.date}T00:00:00.000Z` : null,
         }),
       })
-      onChange([{
-        id: data.data._id,
-        type: draft.type,
-        date: draft.date,
-        title: data.data.title,
-        text: data.data.content,
-        image: data.data.imageUrl || '',
-      }, ...news])
-      setDraft({ type: 'Новини', date: '', title: '', text: '', image: '' })
+      const savedItem = mapNewsItem(data.data)
+      onChange(editingId
+        ? news.map((item) => item.id === editingId ? savedItem : item)
+        : [savedItem, ...news])
+      resetDraft()
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -694,20 +820,22 @@ function NewsManager({ news, onChange, onClose, planRequests, onPlanRequest }) {
         <form onSubmit={submit}>
           <div className="manager-fields">
             <label>Тип<select value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })}><option>Новини</option><option>Змагання</option><option>Графік</option><option>Клуб</option></select></label>
-            <label>Дата<input value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} placeholder="20 грудня"/></label>
+            <label>Дата публікації<input type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })}/></label>
           </div>
           <label>Заголовок<input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })}/></label>
           <label>Текст<textarea value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })}/></label>
-          <label>Фото або афіша<input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload}/></label>
+          <label>Фото або афіша<input type="file" accept="image/*" onChange={upload}/></label>
           {draft.image && <img className="news-preview" src={draft.image} alt="Попередній перегляд"/>}
           {error && <p className="form-error">{error}</p>}
-          <button className="primary-button" type="submit" disabled={saving}>{saving ? 'Публікація...' : 'Опублікувати новину'}</button>
+          <button className="primary-button" type="submit" disabled={saving}>{saving ? 'Збереження...' : editingId ? 'Зберегти зміни' : 'Опублікувати новину'}</button>
+          {editingId && <button className="secondary-button cancel-edit-button" type="button" disabled={saving} onClick={resetDraft}>Скасувати редагування</button>}
         </form>
         <div className="manager-list">{news.map((item) => (
-          <article key={item.id}><div>{item.image ? <img src={item.image} alt=""/> : <Icon name="news"/>}</div><span><small>{item.type} · {item.date}</small><strong>{item.title}</strong></span><button type="button" onClick={async () => {
+          <article key={item.id}><div>{item.image ? <img src={item.image} alt=""/> : <Icon name="news"/>}</div><span><small>{item.type} · {item.date}</small><strong>{item.title}</strong></span><button className="edit-news-button" type="button" onClick={() => editNews(item)}>Редагувати</button><button type="button" onClick={async () => {
             try {
               if (/^[a-f\d]{24}$/i.test(String(item.id))) await apiRequest(`/api/news/${item.id}`, { method: 'DELETE' })
               onChange(news.filter((entry) => entry.id !== item.id))
+              if (editingId === item.id) resetDraft()
             } catch (requestError) {
               setError(requestError.message)
             }
@@ -733,6 +861,8 @@ function App() {
   const [clubBannerVisible, setClubBannerVisible] = useState(() => localStorage.getItem('terny-club-banner-dismissed') !== 'true')
   const [loginMode, setLoginMode] = useState(null)
   const [newsManager, setNewsManager] = useState(false)
+  const [selectedNews, setSelectedNews] = useState(null)
+  const [newsEditingItem, setNewsEditingItem] = useState(null)
   const [apiError, setApiError] = useState('')
   const [newsError, setNewsError] = useState('')
   const [profileError, setProfileError] = useState('')
@@ -771,14 +901,7 @@ function App() {
     apiRequest('/api/news?limit=20')
       .then((data) => {
         setNewsError('')
-        setNews((Array.isArray(data.data) ? data.data : []).map((item) => ({
-          id: item._id,
-          type: item.tags?.[0] || 'Новини',
-          date: item.publishedAt ? new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' }).format(new Date(item.publishedAt)) : '',
-          title: item.title,
-          text: item.content,
-          image: item.imageUrl || '',
-        })))
+        setNews((Array.isArray(data.data) ? data.data : []).map(mapNewsItem))
       })
       .catch(() => {
         setNews([])
@@ -1119,6 +1242,15 @@ function App() {
     setNews(nextNews)
     setNewsError('')
   }
+  const editPublicNews = (item) => {
+    setSelectedNews(null)
+    setNewsEditingItem(item)
+    setNewsManager(true)
+  }
+  const closePublicNewsManager = () => {
+    setNewsManager(false)
+    setNewsEditingItem(null)
+  }
 
   const renderPublicPage = () => (
     <div className={dark ? 'app-shell dark' : 'app-shell'}>
@@ -1127,11 +1259,13 @@ function App() {
         newsError={newsError}
         session={session}
         onLogin={setLoginMode}
+        onNewsOpen={setSelectedNews}
         onCabinet={() => setView(session?.role === 'admin' || session?.role === 'trainer' ? session.role : 'cabinet')}
         onTheme={() => setDark((value) => !value)}
       />
       {loginMode && <LoginModal mode={loginMode} onClose={() => setLoginMode(null)} onLogin={login} onSwitch={setLoginMode}/>}
-      {newsManager && <NewsManager news={news} onChange={updateNews} onClose={() => setNewsManager(false)} planRequests={planRequests} onPlanRequest={reviewPlanRequest}/>}
+      {selectedNews && <NewsDetailModal item={selectedNews} canEdit={session?.role === 'admin'} onClose={() => setSelectedNews(null)} onEdit={editPublicNews}/>}
+      {newsManager && session?.role === 'admin' && <NewsManager news={news} initialItem={newsEditingItem} onChange={updateNews} onClose={closePublicNewsManager} planRequests={planRequests} onPlanRequest={reviewPlanRequest}/>}
     </div>
   )
 

@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const TrainingDiary = require('../models/TrainingDiary');
@@ -12,6 +13,44 @@ const { requireStudentAccess } = require('../middleware/studentAccess');
 
 const router = express.Router();
 router.use(authMiddleware, requireRoles('admin', 'trainer'));
+
+router.get('/registrations', adminOnly, async (req, res) => {
+  const registrations = await User.find({ approvalStatus: 'pending' })
+    .select('_id username email role approvalStatus createdAt')
+    .sort({ createdAt: 1 });
+  res.json({ success: true, data: registrations });
+});
+
+router.patch('/registrations/:id', adminOnly, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'Некоректний ідентифікатор користувача' });
+  }
+  if (!['student', 'trainer'].includes(req.body?.role)) {
+    return res.status(400).json({ message: 'Оберіть роль студента або тренера' });
+  }
+
+  const user = await User.findOne({
+    _id: req.params.id,
+    approvalStatus: 'pending',
+  }).select('_id username email role approvalStatus createdAt');
+  if (!user) return res.status(404).json({ message: 'Заявку не знайдено або вже опрацьовано' });
+
+  user.role = req.body.role;
+  user.approvalStatus = 'approved';
+  await user.save();
+
+  res.json({
+    success: true,
+    data: {
+      _id: user._id.toString(),
+      username: user.username,
+      email: user.email,
+      role: user.role,
+      approvalStatus: user.approvalStatus,
+      createdAt: user.createdAt,
+    },
+  });
+});
 
 const startOfWeek = (value) => {
   const date = value ? new Date(value) : new Date();
