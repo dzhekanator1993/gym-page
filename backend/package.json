@@ -3,8 +3,11 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "lint": "for file in server.js routes/*.js middleware/*.js models/*.js scripts/*.js utils/*.js test/*.js; do node --check \"$file\" || exit 1; done",
+    "test": "node --test",
     "start": "node server.js",
+    "migrate:profiles": "node scripts/migrateStudentProfiles.js",
+    "assign:staff": "node scripts/assignStaffRole.js",
     "postinstall": "npm rebuild bcrypt --build-from-source"
   },
   "keywords": [],

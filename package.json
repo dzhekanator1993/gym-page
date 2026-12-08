@@ -5,59 +5,19 @@
   "engines": {
     "node": ">=20"
   },
-  "dependencies": {
-    "@chakra-ui/react": "^2.8.2",
-    "@emotion/react": "^11.11.3",
-    "@emotion/styled": "^11.11.0",
-    "@tanstack/react-query": "^5.17.19",
-    "axios": "^1.7.8",
-    "framer-motion": "^11.0.3",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-icons": "^5.0.1",
-    "react-player": "^2.14.1",
-    "react-router-dom": "^6.26.2",
-    "react-transition-group": "^4.4.5"
-  },
-  "overrides": {
-    "react-refresh": "^0.14.0"
-  },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
-    "backend": "cd backend && npm start",
-    "lint": "eslint src --ext .js,.jsx",
-    "lint:fix": "eslint src --ext .js,.jsx --fix",
-    "lint:unused": "eslint src --ext .js,.jsx --rule 'unused-imports/no-unused-imports: error'",
-    "format": "prettier --write \"src/**/*.{js,jsx,json,css,scss,md}\"",
-    "format:check": "prettier --check \"src/**/*.{js,jsx,json,css,scss,md}\"",
-    "check": "npm run format:check && npm run lint",
-    "fix": "npm run format && npm run lint:fix",
-    "deps:check": "depcheck --ignores='react-scripts,@testing-library/*,web-vitals'"
+    "dev": "npm run dev --prefix app",
+    "start": "npm run dev",
+    "install:app": "npm ci --prefix app",
+    "install:backend": "npm ci --prefix backend",
+    "install:all": "npm run install:app && npm run install:backend",
+    "build": "npm run build --prefix app",
+    "test": "npm run test --prefix app && npm run test --prefix backend",
+    "lint": "npm run lint --prefix app && npm run lint --prefix backend",
+    "backend": "npm start --prefix backend",
+    "migrate:profiles": "npm run migrate:profiles --prefix backend",
+    "assign:staff": "npm run assign:staff --prefix backend --",
+    "check": "npm run lint && npm run test && npm run build"
   },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
-  },
-  "description": "This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).",
-  "main": "index.js",
-  "author": "",
-  "license": "ISC",
-  "devDependencies": {
-    "depcheck": "^1.4.7",
-    "eslint-config-prettier": "^9.1.0",
-    "eslint-plugin-unused-imports": "^2.0.0",
-    "prettier": "^3.1.1",
-    "react-scripts": "^5.0.1"
-  },
-  "packageManager": "pnpm@10.22.0+sha512.bf049efe995b28f527fd2b41ae0474ce29186f7edcb3bf545087bd61fbbebb2bf75362d1307fda09c2d288e1e499787ac12d4fcb617a974718a6051f2eee741c"
+  "description": "TernyGym monorepository scripts"
 }

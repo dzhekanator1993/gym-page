@@ -1,6 +1,6 @@
 const express = require("express");
 const News = require("../models/News");
-const { authMiddleware, adminOnly } = require("../middleware/authMiddleware");
+const { authMiddleware, optionalAuth, adminOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
@@ -13,7 +13,7 @@ router.get('/', async (req, res) => {
     if (category) filter.category = category;
 
     const newsList = await News.find(filter)
-      .populate('author', 'username email')
+      .populate('author', 'username')
       .sort({ publishedAt: -1, createdAt: -1 })
       .limit(parseInt(limit))
       .skip((parseInt(page) - 1) * parseInt(limit));
@@ -36,10 +36,10 @@ router.get('/', async (req, res) => {
 });
 
 // Отримати одну новину за ID (публічний доступ)
-router.get('/:id', async (req, res) => {
+router.get('/:id', optionalAuth, async (req, res) => {
   try {
     const news = await News.findById(req.params.id)
-      .populate('author', 'username email');
+      .populate('author', 'username');
 
     if (!news) {
       return res.status(404).json({ success: false, message: 'Новина не знайдена' });
