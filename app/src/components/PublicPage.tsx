@@ -51,33 +51,33 @@ const PublicPage = ({ news, newsError, session, onLogin, onCabinet, onTheme, onN
             <button className="public-menu" type="button" onClick={() => setMenuOpen((value: boolean) => !value)} aria-label="Відкрити меню"><Icon name={menuOpen ? 'close' : 'menu'}/></button>
           </div>
         </div>
-
-        <div className="public-container calendar-card">
-          <div className="calendar-head">
-            <Icon name="calendar" size={20} />
-            <div>
-              <strong>Режим роботи залу</strong>
-              <small>Актуальний розклад на тиждень</small>
-            </div>
-          </div>
-          <div className="calendar-grid">
-            {workingHours.map((item) => (
-              <article key={item.day} className={`calendar-day ${item.closed ? 'closed' : ''} ${todayIndex === weekdaysShort.indexOf(item.day) ? 'today' : ''}`}>
-                <strong>{item.day}</strong>
-                <span>{item.label}</span>
-                <span className="hours">{item.closed ? 'Вихідний' : item.hours}</span>
-              </article>
-            ))}
-          </div>
-          {session && todayTraining && (
-            <div className="calendar-today">
-              <strong>Сьогодні є тренування</strong>
-              <span>{todayTraining.time} · {todayTraining.type}</span>
-              <span className="calendar-groups">{todayTraining.groups.join(' · ')}</span>
-            </div>
-          )}
-        </div>
       </header>
+
+      <div className="public-container calendar-card">
+        <div className="calendar-head">
+          <Icon name="calendar" size={20} />
+          <div>
+            <strong>Режим роботи залу</strong>
+            <small>Актуальний розклад на тиждень</small>
+          </div>
+        </div>
+        <div className="calendar-grid">
+          {workingHours.map((item) => (
+            <article key={item.day} className={`calendar-day ${item.closed ? 'closed' : ''} ${todayIndex === weekdaysShort.indexOf(item.day) ? 'today' : ''}`}>
+              <strong>{item.day}</strong>
+              <span>{item.label}</span>
+              <span className="hours">{item.closed ? 'Вихідний' : item.hours}</span>
+            </article>
+          ))}
+        </div>
+        {session && todayTraining && (
+          <div className="calendar-today">
+            <strong>Сьогодні є тренування</strong>
+            <span>{todayTraining.time} · {todayTraining.type}</span>
+            <span className="calendar-groups">{todayTraining.groups.join(' · ')}</span>
+          </div>
+        )}
+      </div>
 
       <main>
         <section className="public-section news-public" id="news">
