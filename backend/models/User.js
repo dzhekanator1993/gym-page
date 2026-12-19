@@ -6,6 +6,7 @@ const UserSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role: { type: String, enum: ['user', 'admin', 'student', 'trainer'], default: 'student' },
   approvalStatus: { type: String, enum: ['pending', 'approved'], default: 'approved' },
+  tokenVersion: { type: Number, default: 0 },
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', UserSchema);

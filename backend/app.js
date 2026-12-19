@@ -1,7 +1,9 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const { connectToDatabase } = require('./utils/database');
 const { assertJwtSecret } = require('./utils/runtimeConfig');
+const { apiLimiter } = require('./middleware/rateLimiter');
 
 const app = express();
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:3000')
@@ -9,14 +11,27 @@ const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http:
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-app.use(express.json({ limit: '4.5mb' }));
+app.use(express.json({ limit: '6mb' }));
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      connectSrc: ["'self'", 'https:'],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}));
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
     return callback(null, false);
   },
+  credentials: true,
 }));
-
+app.use('/api', apiLimiter);
 app.use('/api', async (req, res, next) => {
   try {
     assertJwtSecret();

@@ -39,6 +39,19 @@ router.patch('/registrations/:id', adminOnly, async (req, res) => {
   user.approvalStatus = 'approved';
   await user.save();
 
+  let trainerSnapshot = null;
+  if (req.body.role === 'student' && req.body.trainerId && mongoose.isValidObjectId(req.body.trainerId)) {
+    const trainer = await User.findOne({ _id: req.body.trainerId, role: 'trainer', approvalStatus: 'approved' });
+    if (trainer) {
+      await StudentProfile.findOneAndUpdate(
+        { user: user._id },
+        { $set: { trainerId: trainer._id, trainerName: trainer.username } },
+        { upsert: true, runValidators: true },
+      );
+      trainerSnapshot = { _id: trainer._id.toString(), username: trainer.username };
+    }
+  }
+
   res.json({
     success: true,
     data: {
@@ -48,6 +61,7 @@ router.patch('/registrations/:id', adminOnly, async (req, res) => {
       role: user.role,
       approvalStatus: user.approvalStatus,
       createdAt: user.createdAt,
+      trainer: trainerSnapshot,
     },
   });
 });
@@ -76,13 +90,14 @@ router.get('/clients', async (req, res) => {
 
 function serializeClient(profile) {
   const data = profile.toObject();
-  const user = data.user;
+  const user = data.user && typeof data.user === 'object' && !Array.isArray(data.user) && !data.user.toString ? data.user : {};
+  const userId = data.user && typeof data.user === 'object' && !Array.isArray(data.user) ? data.user._id : data.user;
   return {
     ...data,
     ...user,
     profileId: data._id,
-    _id: user._id,
-    user: user._id,
+    _id: userId,
+    user: userId,
   };
 }
 
