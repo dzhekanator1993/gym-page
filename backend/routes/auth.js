@@ -4,11 +4,14 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const { authMiddleware } = require('../middleware/authMiddleware');
+const { authLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
 const getRole = (role) => role === 'user' ? 'student' : role;
 
-router.post('/register', async (req, res) => {
+const TOKEN_VERSION = 1;
+
+router.post('/register', authLimiter, async (req, res) => {
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const username = typeof body.username === 'string' ? body.username.trim() : '';
@@ -47,7 +50,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
@@ -60,9 +63,9 @@ router.post('/login', async (req, res) => {
   }
 
   const token = jwt.sign(
-    { sub: user._id.toString() },
+    { sub: user._id.toString(), tv: user.tokenVersion },
     process.env.JWT_SECRET,
-    { expiresIn: '7d', algorithm: 'HS256' }
+    { expiresIn: '1h', algorithm: 'HS256' }
   );
 
   return res.status(200).json({
