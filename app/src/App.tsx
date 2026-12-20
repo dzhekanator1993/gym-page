@@ -457,8 +457,6 @@ function App() {
         news={news}
         newsError={newsError}
         session={session}
-        onLogin={setLoginMode}
-        onCabinet={() => setView(session?.role === 'admin' || session?.role === 'trainer' ? (session.role as 'admin' | 'trainer') : 'cabinet')}
         onTheme={() => setDark((value: boolean) => !value)}
         onNewsOpen={setSelectedNews}
       />

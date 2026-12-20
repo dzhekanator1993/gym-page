@@ -7,13 +7,11 @@ interface PublicPageProps {
   news: NewsItem[]
   newsError: string
   session: SessionUser | null
-  onLogin: (role: 'student' | 'admin') => void
-  onCabinet: () => void
   onTheme: () => void
   onNewsOpen: (item: NewsItem) => void
 }
 
-const PublicPage = ({ news, newsError, session, onLogin, onCabinet, onTheme, onNewsOpen }: PublicPageProps) => {
+const PublicPage = ({ news, newsError, session, onTheme, onNewsOpen }: PublicPageProps) => {
   const [menuOpen, setMenuOpen] = useState(false)
 
   const weekdaysShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
