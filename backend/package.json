@@ -23,7 +23,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.14.0"
+    "mongoose": "^9.13.6"
   },
   "overrides": {
     "@vercel/cli-config": "0.3.6"
